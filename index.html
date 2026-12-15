@@ -315,7 +315,12 @@ const mult=()=>{let L=1;while(L<10&&G.run>=LVM[L])L++;return L};
 const runBonus=(m)=>{G.run+=m;G.maxRun=Math.max(G.maxRun,G.run)};
 const zoneLen=s=>Math.min(0.5,(s.end-s.start)*0.25);
 const orbT=()=>G.t+(hitY-P.y)/pps; // song time at the orb's height
-function pop(text,col,x,y){const m=Math.min(W/2,text.length*9+10);G.pops.push({text,col,x:Math.max(m,Math.min(W-m,x)),y:y??P.y-hw-30,age:0})}
+function pop(text,col,x,y,sub,big){if(big)G.pops=G.pops.filter(p=>!p.big);const m=Math.min(W/2,text.length*(big?16:9)+10);G.pops.push({text,col,sub,big,x:Math.max(m,Math.min(W-m,x)),y:y??P.y-hw-30,age:0})}
+// a miss: big red call-out, red flash at the screen edges, a shake and a hard buzz
+function missFx(text,sub,col,x){if(G.t-(G.lastMiss??-9)<0.5){G.flash=Math.max(G.flash||0,0.7);return}G.lastMiss=G.t;pop(text,col||'#ff3b4d',x??P.x,H*0.33,sub,1);G.flash=1;G.shake=0.3;buzz(110)}
+// a perfect hit: big glowing call-out and a teal glow at the screen edges
+function hitFx(text){G.glow=1;if(G.shock&&G.shock.age<0.7)return;pop(text,'#3ff0e6',P.x,H*0.33,'',1);G.glow=1}
+const tsub=(t,T,lim)=>Math.abs(t-T)<lim?'':(t<T?'EARLY':'LATE');
 function segAt(t){for(const s of segs)if(t>=s.start&&t<=s.end)return s;return null}
 function nextSeg(t){for(const s of segs)if(s.start>t)return s;return null}
 // streak levels: 1 white sparks, 2 teal, 3 teal+orange with a halo, 4 full colour with a spinning crown
@@ -379,20 +384,21 @@ function levelCheck(){const L=mult();if(L>=7&&G.lvl<7&&(!G.heart||G.heart.out)){
   if(L>G.lvl){for(let k=G.lvl+1;k<=L;k++)fxAdd(k);G.lvl=L;G.shock={age:0,L};burst(34,1);buzz([40,50,40,50,90]);pop('STREAK x'+L,LCOL[L][0]==='#ffffff'?'#1fb5b0':LCOL[L][0],P.x,P.y-hw-70)}else if(L<G.lvl){fxBreak(L);G.lvl=L}}
 // the heart (earned at x7) takes one mistake: the run and the hype level stay
 const HEART_BONUS=25000;
-function breakCombo(why){if(G.heart&&!G.heart.out){G.heart.out=G.t;G.heartUsed++;G.brk.push([+G.t.toFixed(2),Math.round(G.run),'saved by heart: '+(why||'')]);G.missT=0;pop('SAVED!','#ff4d6d',W/2,P.y-hw-70);buzz([60,40,60]);return}G.brk.push([+G.t.toFixed(2),Math.round(G.run),why||'']);if(G.run>=30)pop('run lost','#9fb0b4',W/2,P.y-hw-60);G.combo=0;G.run=0}
+function breakCombo(why){if(G.heart&&!G.heart.out){G.heart.out=G.t;G.heartUsed++;G.brk.push([+G.t.toFixed(2),Math.round(G.run),'saved by heart: '+(why||'')]);G.missT=0;pop('SAVED!','#ff4d6d',W/2,P.y-hw-70);buzz([60,40,60]);return}G.brk.push([+G.t.toFixed(2),Math.round(G.run),why||'']);if(why==='off wave'||why==='word missed')missFx('OFF WAVE','stay on the line');else G.flash=Math.max(G.flash||0,0.8);if(G.run>=30)pop('run lost','#9fb0b4',W/2,P.y-hw-60);G.combo=0;G.run=0}
 
 function touchDown(){if(state!=='play')return;const t=orbT();
   {let q=null;for(const k of taps)if(k.hit===null&&Math.abs(t-k.T)<0.4&&(!q||Math.abs(t-k.T)<Math.abs(t-q.T)))q=k;
    if(q){const dx=Math.abs(P.x-tapX(q)),te=Math.abs(t-q.T);if(dx<hw+16){q.hit=true;G.tapHit++;G.combo++;G.maxCombo=Math.max(G.maxCombo,G.combo);
-     if(dx<hw*0.55&&te<0.15){G.pTap++;runBonus(8);G.score+=300*mult();pop('PERFECT','#1fb5b0',P.x);burst(18,1);buzz([45,40,30])}
-     else if(dx<hw+4&&te<0.3){runBonus(4);G.score+=150*mult();pop('GREAT','#ff5a1f',P.x);burst(12,0);buzz([40,40,22])}
-     else{runBonus(2);G.score+=60*mult();pop('GOOD','#eef3f3',P.x);burst(8,0);buzz(35)}return}}}
+     if(dx<hw*0.55&&te<0.15){G.pTap++;runBonus(8);G.score+=300*mult();hitFx('PERFECT');burst(18,1);buzz([45,40,30])}
+     else if(dx<hw+4&&te<0.3){runBonus(4);G.score+=150*mult();pop('GREAT','#ff5a1f',P.x,undefined,tsub(t,q.T,0.06));burst(12,0);buzz([40,40,22])}
+     else{runBonus(2);G.score+=60*mult();pop('GOOD','#eef3f3',P.x,undefined,tsub(t,q.T,0.06));burst(8,0);buzz(35)}return}}}
   for(const s of segs){if(s.landed||s.late)continue;if((t>=s.start-0.45&&t<=s.start+0.6)||(G.t>=s.start-1&&G.t<=s.start+0.15)){s.landed=true;
     s.w.forEach((w,wi)=>{if(w.hit===null&&t>=w.T){w.hit=true;G.combo++;G.words++;G.maxCombo=Math.max(G.maxCombo,G.combo);G.score+=40*mult()}});
     const T=Math.max(t,s.start),dx=Math.abs(P.x-X(T,s)),te=Math.abs(t-s.start);
-    if(dx<hw*0.55&&te<0.15){G.perfect++;G.score+=500*mult();pop('PERFECT','#1fb5b0',P.x);burst(22,1);buzz(60)}
-    else if(dx<hw+4&&te<0.3){G.score+=250*mult();pop('GREAT','#ff5a1f',P.x);burst(16,1);buzz(45)}
-    else if(dx<hw+4){G.score+=100;pop('GOOD','#eef3f3',P.x);buzz(30)}
+    if(dx<hw*0.55&&te<0.15){G.perfect++;G.score+=500*mult();hitFx('PERFECT');burst(22,1);buzz(60)}
+    else if(dx<hw+4&&te<0.3){G.score+=250*mult();pop('GREAT','#ff5a1f',P.x,undefined,tsub(t,s.start,0.06));burst(16,1);buzz(45)}
+    else if(dx<hw+4){G.score+=100;pop('GOOD','#eef3f3',P.x,undefined,tsub(t,s.start,0.06));buzz(30)}
+    else missFx('MISS',t<s.start-0.2?'too early':'missed the ring')
     break}}}
 
 function update(dt){const t=orbT(),s=segAt(t),held=P.down||P.key;
@@ -403,21 +409,21 @@ function update(dt){const t=orbT(),s=segAt(t),held=P.down||P.key;
     else if(G.t>s.start+0.15&&!zone){G.missT+=dt;G.energy-=12*dt;if(G.missT>0.2&&(G.combo||G.run))breakCombo('off wave')}
     s.w.forEach((w,wi)=>{if(w.hit===null&&t>=w.T){if(!inside&&!s.landed&&!s.late&&G.t<=s.start+0.15)return;w.hit=inside||(zone&&!held);if(w.hit){G.combo++;G.words++;G.maxCombo=Math.max(G.maxCombo,G.combo);G.score+=40*mult();burst(0,0);buzz(8)}else if(G.combo||G.run)breakCombo('word missed')}})}
   else{const n=nextSeg(t),prev=G.lastSeg>=0;
-    if(held&&prev&&n&&!n.landed&&t<n.start-0.2){G.gapT+=dt;if(G.gapT>LIFT_GRACE){G.energy-=25*dt;G.score=Math.max(0,G.score-80*dt);if(!G.liftShown){G.liftShown=true;pop('LIFT!','#c2246b',P.x);if(G.combo||G.run)breakCombo('no lift')}}}
+    if(held&&prev&&n&&!n.landed&&t<n.start-0.2){G.gapT+=dt;if(G.gapT>LIFT_GRACE){G.energy-=25*dt;G.score=Math.max(0,G.score-80*dt);if(!G.liftShown){G.liftShown=true;missFx('LIFT!','lift at the stripes','#ff3bb0');if(G.combo||G.run)breakCombo('no lift')}}}
     else{G.gapT=0;G.liftShown=false}}
-  for(const q of taps){if(q.hit===null&&t>q.T+0.4){q.hit=false;G.energy-=4;pop('MISS','#9fb0b4',tapX(q),hitY-40);if(G.combo||G.run)breakCombo('tap missed')}}
-  for(const q of segs){if(!q.landed&&!q.late&&G.t>q.start+0.15&&G.t<q.start+1){q.late=true;if(!held){pop('LATE','#ff5a1f',X(q.start,q),hitY-40)}}}
+  for(const q of taps){if(q.hit===null&&t>q.T+0.4){q.hit=false;G.energy-=4;missFx('MISS','tap the dot','#ff3b4d',tapX(q));if(G.combo||G.run)breakCombo('tap missed')}}
+  for(const q of segs){if(!q.landed&&!q.late&&G.t>q.start+0.15&&G.t<q.start+1){q.late=true;if(!held){missFx('LATE','touch the ring sooner','#ff5a1f',X(q.start,q))}}}
   if(G.energy<=0){G.energy=0;finish(true);return}
   if(G.t>songEnd+1.5)finish(false);
   levelCheck();
   for(const p of G.parts){p.age+=dt;p.r+=p.v*dt;p.v*=0.92}G.parts=G.parts.filter(p=>p.age<p.life);for(const q of G.rings)q.age+=dt;G.rings=G.rings.filter(q=>q.age<0.35);
-  for(const p of G.pops)p.age+=dt;G.pops=G.pops.filter(p=>p.age<0.9);
+  for(const p of G.pops)p.age+=dt;G.pops=G.pops.filter(p=>p.age<(p.big?1.1:0.9));G.flash=Math.max(0,(G.flash||0)-dt*2.2);G.shake=Math.max(0,(G.shake||0)-dt);G.glow=Math.max(0,(G.glow||0)-dt*2.6);
   if(G.shock){G.shock.age+=dt;if(G.shock.age>0.9)G.shock=null}
   if(G.heart&&G.heart.out!==null&&G.t-G.heart.out>1.2)G.heart=null}
 
 // ---------- render ----------
 const sy=(Y,t)=>hitY-(Y-t*pps);
-function draw(t){const c=cx;c.setTransform(dpr,0,0,dpr,0,0);
+function draw(t){const c=cx,sk=G&&G.shake?G.shake*26:0;c.setTransform(dpr,0,0,dpr,sk?(Math.random()-0.5)*sk*dpr:0,sk?(Math.random()-0.5)*sk*dpr:0);
   // background
   if(bg){const k=W/bg.width,th=bg.height*k,off=((t*pps*0.25)%th+th)%th;c.globalAlpha=1;c.imageSmoothingEnabled=true;
     for(let y=off-th;y<H;y+=th)c.drawImage(bg,0,0.5,bg.width,bg.height-1,0,y,W,th+1)}
@@ -489,8 +495,15 @@ function draw(t){const c=cx;c.setTransform(dpr,0,0,dpr,0,0);
    const L=mult();if(on&&L>=3){const k=Math.min(24,L*4),sp=L>=4?3:1.6;for(let i=0;i<k;i++){const a=t*sp+i/k*6.283;c.globalAlpha=0.75;c.fillStyle=LCOL[L][i%LCOL[L].length];c.beginPath();c.arc(ox+Math.cos(a)*(r+14),oy+Math.sin(a)*(r+14),L>=4?3:2.2,0,6.283);c.fill()}}
    for(const p of G.parts){c.globalAlpha=Math.max(0,1-p.age/p.life);c.fillStyle=p.c;c.beginPath();c.arc(ox+Math.cos(p.a)*p.r,oy+Math.sin(p.a)*p.r,p.sz*(1-0.5*p.age/p.life),0,6.283);c.fill()}c.globalAlpha=1}
   // pops
-  if(G)for(const p of G.pops){c.globalAlpha=1-p.age/0.9;c.fillStyle=p.col;c.font=`${Math.round(30+p.age*10)}px "Bebas Neue",Impact,sans-serif`;c.textAlign='center';c.fillText(p.text,p.x,p.y-p.age*50)}
+  if(G)for(const p of G.pops){c.textAlign='center';
+    if(p.big){const k=p.age/1.1,sc=p.age<0.12?2.1-p.age/0.12*1.1:1,sz=Math.round(Math.min(W*0.2,74)*sc),y=p.y-p.age*22;c.globalAlpha=Math.min(1,(1-k)*2.2);
+      c.font=`${sz}px "Bebas Neue",Impact,sans-serif`;c.lineWidth=6;c.strokeStyle='rgba(0,0,0,0.75)';c.strokeText(p.text,p.x,y);c.shadowColor=p.col;c.shadowBlur=24;c.fillStyle=p.col;c.fillText(p.text,p.x,y);c.shadowBlur=0;
+      if(p.sub){c.font='800 15px Inter,sans-serif';c.lineWidth=4;c.strokeText(p.sub.toUpperCase(),p.x,y+24);c.fillStyle='#fff';c.fillText(p.sub.toUpperCase(),p.x,y+24)}}
+    else{c.globalAlpha=1-p.age/0.9;c.fillStyle=p.col;c.font=`${Math.round(30+p.age*10)}px "Bebas Neue",Impact,sans-serif`;const y=p.y-p.age*50;c.fillText(p.text,p.x,y);
+      if(p.sub){c.font=`${Math.round(20+p.age*6)}px "Bebas Neue",Impact,sans-serif`;c.fillStyle=p.sub==='EARLY'?'#7fd3ff':'#ffb35c';c.fillText(p.sub,p.x,y+22)}}}
   c.globalAlpha=1;
+  if(G&&G.glow>0){const a=Math.min(1,G.glow)*0.32,g=c.createRadialGradient(W/2,H/2,Math.min(W,H)*0.4,W/2,H/2,Math.max(W,H)*0.75);g.addColorStop(0,'rgba(31,240,230,0)');g.addColorStop(1,`rgba(31,240,230,${a})`);c.fillStyle=g;c.fillRect(-30,-30,W+60,H+60)}
+  if(G&&G.flash>0){const a=Math.min(1,G.flash)*0.55,g=c.createRadialGradient(W/2,H/2,Math.min(W,H)*0.35,W/2,H/2,Math.max(W,H)*0.75);g.addColorStop(0,'rgba(255,40,60,0)');g.addColorStop(1,`rgba(255,40,60,${a})`);c.fillStyle=g;c.fillRect(-30,-30,W+60,H+60)}
   fxDraw(c,t,true);
   if(G&&G.heart){const h=G.heart,kin=Math.min(1,(G.t-h.born)/0.7),ko=h.out===null?0:Math.min(1,(G.t-h.out)/1.2),bob=Math.sin(t*4)*5;
     let x=P.x+hw+26,y=P.y-hw-20+bob;x=Math.min(W-22,x);const sx=x+(W-x)*(1-easeBack(kin))*1.4,sy0=y-(1-kin)*H*0.4;
@@ -533,7 +546,7 @@ function liftCheck(){if(state!=='play')return;const t=orbT();let s=segAt(t);
   if(!s&&G.lastSeg>=0){const q=segs[G.lastSeg];if(q&&t>q.end&&t<=q.end+LIFT_GRACE)s=q}
   if(!s||s.clean||t<s.end-zoneLen(s)||!needsLift(s))return;
   const dx=Math.abs(P.x-X(Math.min(t,s.end),s)),te=Math.abs(t-s.end);if(dx>hw+10)return;s.clean=true;
-  if(te<0.1&&dx<hw*0.55){G.pLift++;G.score+=500*mult();pop('PERFECT LIFT','#1fb5b0',P.x);burst(22,1);buzz(20)}
+  if(te<0.1&&dx<hw*0.55){G.pLift++;G.score+=500*mult();hitFx('PERFECT LIFT');burst(22,1);buzz(20)}
   else if(te<0.22&&dx<hw+4){G.score+=250*mult();pop('GREAT LIFT','#ff5a1f',P.x);burst(16,1);buzz(12)}
   else{G.score+=100*mult();pop('GOOD LIFT','#eef3f3',P.x)}}
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('lostpointercapture',up);
